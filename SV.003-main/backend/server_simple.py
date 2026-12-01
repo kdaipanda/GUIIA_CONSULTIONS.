@@ -281,9 +281,12 @@ STRIPE_API_KEY = os.getenv("STRIPE_API_KEY", "").strip()
 STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
-ANTHROPIC_MODEL_DEFAULT = "claude-sonnet-4-6"
-# Modelos retirados por Anthropic; se remapean al default actual.
+ANTHROPIC_MODEL_DEFAULT = "claude-sonnet-5-5"
+# Modelos retirados / previos; se remapean al default actual.
 DEPRECATED_ANTHROPIC_MODELS = {
+    "claude-sonnet-4-6": ANTHROPIC_MODEL_DEFAULT,
+    "claude-sonnet-4-5": ANTHROPIC_MODEL_DEFAULT,
+    "claude-sonnet-4-5-20250929": ANTHROPIC_MODEL_DEFAULT,
     "claude-sonnet-4-20250514": ANTHROPIC_MODEL_DEFAULT,
     "claude-3-5-sonnet-20241022": ANTHROPIC_MODEL_DEFAULT,
     "claude-3-5-sonnet-latest": ANTHROPIC_MODEL_DEFAULT,
@@ -347,26 +350,45 @@ def _anthropic_disable_sampling() -> bool:
 
 
 def _model_rejects_sampling(model: str) -> bool:
-    """Claude 4.5/4.6 no aceptan temperature ni top_p (invalid_request_error)."""
+    """Claude 4.5+ / 5.x no aceptan temperature ni top_p (invalid_request_error)."""
     m = (model or "").lower()
     markers = (
         "sonnet-4-5",
         "sonnet-4.5",
         "sonnet-4-6",
         "sonnet-4.6",
+        "sonnet-5",
         "opus-4-5",
         "opus-4.5",
         "opus-4-6",
         "opus-4.6",
+        "opus-5",
         "haiku-4-5",
         "haiku-4.5",
         "haiku-4-6",
         "haiku-4.6",
+        "haiku-5",
     )
     return any(marker in m for marker in markers)
 
 
-_SAMPLING_PARAM_KEYS = ("temperature", "top_p", "top_k", "extra_body")
+def _anthropic_output_config() -> Dict[str, Any]:
+    """effort para Claude 5.x (output_config). Vacío = no enviar."""
+    effort = (os.getenv("ANTHROPIC_EFFORT") or "").strip().lower()
+    if not effort:
+        # Default razonable para síntesis clínica en Sonnet 5.5
+        if "sonnet-5" in (ANTHROPIC_MODEL or "").lower() or "opus-5" in (
+            ANTHROPIC_MODEL or ""
+        ).lower():
+            effort = "high"
+        else:
+            return {}
+    if effort not in ("low", "medium", "high", "max"):
+        return {}
+    return {"output_config": {"effort": effort}}
+
+
+_SAMPLING_PARAM_KEYS = ("temperature", "top_p", "top_k", "extra_body", "output_config")
 
 
 def _anthropic_create_accepts_temperature() -> bool:
@@ -588,6 +610,7 @@ async def send_llm_message(
             "model": ANTHROPIC_MODEL,
             "max_tokens": ANTHROPIC_MAX_TOKENS,
             **_anthropic_sampling_params(),
+            **_anthropic_output_config(),
             "system": system_param,
             "messages": messages_payload,
         }

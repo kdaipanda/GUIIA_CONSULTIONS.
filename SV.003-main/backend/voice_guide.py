@@ -421,7 +421,7 @@ async def extract_value_with_llm(field: Dict[str, Any], transcript: str, languag
     except ImportError:
         return {"value": None, "skipped": False, "confidence": 0.0, "source": "llm", "error": "no_sdk"}
 
-    model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6").strip() or "claude-sonnet-4-6"
+    model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
     values = field.get("values") or []
     schema_hint = {
         "field_id": field["id"],

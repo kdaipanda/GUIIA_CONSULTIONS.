@@ -94,7 +94,7 @@ CORS_ALLOW_ORIGINS=https://tu-frontend.vercel.app,https://www.tu-dominio.com
 ```env
 # Anthropic (para análisis con IA)
 ANTHROPIC_API_KEY=tu-api-key-de-anthropic
-ANTHROPIC_MODEL=claude-sonnet-4-20250514
+ANTHROPIC_MODEL=claude-sonnet-5-5
 
 # Stripe (para pagos reales)
 STRIPE_API_KEY=sk_live_xxxxx

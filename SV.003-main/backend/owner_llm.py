@@ -84,7 +84,7 @@ async def send_owner_llm_message(user_text: str) -> str:
     System prompt: SOLO instrucciones_dueno_mascota.txt (nunca el prompt MVZ).
     """
     system_prompt = load_owner_system_instructions()
-    model = (os.getenv("ANTHROPIC_MODEL") or "claude-sonnet-4-20250514").strip()
+    model = (os.getenv("ANTHROPIC_MODEL") or "claude-sonnet-5-5").strip()
     max_tokens = int(os.getenv("ANTHROPIC_MAX_TOKENS") or "4096")
     client = _get_owner_client()
 

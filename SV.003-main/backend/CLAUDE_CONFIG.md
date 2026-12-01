@@ -3,7 +3,7 @@
 ## Parámetros Actuales
 
 ### Modelo
-- **Modelo**: `claude-sonnet-4-5-20250929` (configurado en `.env` como `ANTHROPIC_MODEL`)
+- **Modelo**: `claude-sonnet-5-5` (configurado en `.env` / Railway como `ANTHROPIC_MODEL`)
 - **Límite máximo de tokens de salida**: 200,000 tokens (límite del modelo)
 
 ### Configuración de Tokens
