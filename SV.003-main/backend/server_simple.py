@@ -541,7 +541,9 @@ async def send_llm_message(
         build_system_with_cache,
         get_headroom_mode,
         get_llm_client,
+        is_headroom_client_enabled,
         is_headroom_enabled,
+        is_sqlite_headroom_error,
         optimize_consultation_messages,
     )
     if not ANTHROPIC_API_KEY:
@@ -615,15 +617,36 @@ async def send_llm_message(
             "messages": messages_payload,
         }
 
-        def _do_create(**kwargs: Any):
-            if is_headroom_enabled() and hasattr(llm_client, "messages"):
-                return llm_client.messages.create(
+        def _do_create(client: Any, *, with_headroom_mode: bool, **kwargs: Any):
+            if with_headroom_mode and is_headroom_client_enabled() and hasattr(client, "messages"):
+                return client.messages.create(
                     **kwargs,
                     headroom_mode=get_headroom_mode(),
                 )
-            return llm_client.messages.create(**kwargs)
+            return client.messages.create(**kwargs)
 
-        response = _create_with_sampling_fallback(_do_create, create_kwargs)
+        try:
+            response = _create_with_sampling_fallback(
+                lambda **kw: _do_create(
+                    llm_client,
+                    with_headroom_mode=True,
+                    **kw,
+                ),
+                create_kwargs,
+            )
+        except Exception as exc:  # noqa: BLE001
+            # Headroom/SQLite no debe tumbar el análisis clínico.
+            if anthropic_client is None or not is_sqlite_headroom_error(exc):
+                raise
+            print(f"[WARN] Headroom/SQLite falló; reintento Claude directo: {exc}")
+            response = _create_with_sampling_fallback(
+                lambda **kw: _do_create(
+                    anthropic_client,
+                    with_headroom_mode=False,
+                    **kw,
+                ),
+                dict(create_kwargs),
+            )
 
         text_blocks = [
             block.text

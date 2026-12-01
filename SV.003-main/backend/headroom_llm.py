@@ -143,20 +143,54 @@ def optimize_consultation_messages(
         return messages, stats
 
 
+def is_headroom_client_enabled() -> bool:
+    """
+    El wrapper HeadroomClient puede usar SQLite (cache/memory) y fallar en Railway
+    con OperationalError/sql_lite. Por defecto solo usamos compress + prompt cache.
+    Activa HEADROOM_USE_CLIENT=1 si quieres el wrapper completo.
+    """
+    if not is_headroom_enabled():
+        return False
+    return _env_bool("HEADROOM_USE_CLIENT", default=False)
+
+
+def is_sqlite_headroom_error(exc: BaseException) -> bool:
+    text = str(exc).lower()
+    markers = (
+        "sqlite",
+        "sql_lite",
+        "sql lite",
+        "unable to open database file",
+        "database is locked",
+        "operationalerror",
+    )
+    return any(m in text for m in markers)
+
+
 def get_llm_client(base_client: Any) -> Any:
-    """Devuelve HeadroomClient envolviendo Anthropic si está habilitado."""
+    """Devuelve HeadroomClient solo si HEADROOM_USE_CLIENT=1; si no, Anthropic directo."""
     global _headroom_client
 
-    if not is_headroom_enabled() or HeadroomClient is None or AnthropicProvider is None:
+    if not is_headroom_client_enabled() or HeadroomClient is None or AnthropicProvider is None:
         return base_client
 
     if _headroom_client is None:
-        _headroom_client = HeadroomClient(
-            original_client=base_client,
-            provider=AnthropicProvider(client=base_client),
-            default_mode=get_headroom_mode(),
-            enable_cache_optimizer=True,
-        )
+        try:
+            _headroom_client = HeadroomClient(
+                original_client=base_client,
+                provider=AnthropicProvider(client=base_client),
+                default_mode=get_headroom_mode(),
+                # Cache optimizer = SQLite; en Railway suele romper con sql_lite.
+                enable_cache_optimizer=_env_bool(
+                    "HEADROOM_CACHE_OPTIMIZER", default=False
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "[Headroom] no se pudo iniciar HeadroomClient, usando Anthropic directo: %s",
+                exc,
+            )
+            return base_client
     return _headroom_client
 
 
@@ -164,6 +198,7 @@ def get_status() -> Dict[str, Any]:
     return {
         "available": HEADROOM_AVAILABLE,
         "enabled": is_headroom_enabled(),
+        "client_wrapper": is_headroom_client_enabled(),
         "mode": get_headroom_mode() if is_headroom_enabled() else "off",
         "prompt_cache": _env_bool("HEADROOM_PROMPT_CACHE", default=True),
         "last_request": _last_stats or None,
