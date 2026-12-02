@@ -76,21 +76,38 @@ def main() -> int:
     code, _ = req("GET", "/api/payments/checkout/status/sim_probe_test")
     check("Checkout protegido", code == 401, f"{code}")
 
-    # Login legacy dev
+    # Login: requiere contraseña (ya no hay login solo con cédula/email).
+    smoke_password = (os.getenv("SMOKE_DEV_PASSWORD") or "").strip()
+    login_body = {"email": DEV_EMAIL, "cedula_profesional": DEV_CEDULA}
+    if smoke_password:
+        login_body["password"] = smoke_password
     code, login = req(
         "POST",
         "/api/auth/login",
         headers={"Origin": ORIGIN},
-        body={"email": DEV_EMAIL, "cedula_profesional": DEV_CEDULA},
+        body=login_body,
     )
     has_token = bool(login.get("access_token"))
     vet_id = login.get("id") or login.get("veterinarian_id")
     flow = login.get("status")
+    detail = login.get("detail") if isinstance(login, dict) else ""
+    token = None
     if flow == "requires_cedula_flow":
         check("Login dev (flujo cédula)", bool(vet_id), flow)
+    elif code == 400 and "contraseña" in str(detail).lower() and not smoke_password:
+        check(
+            "Login exige contraseña (esperado sin SMOKE_DEV_PASSWORD)",
+            True,
+            str(detail)[:80],
+        )
+        vet_id = None
     else:
-        check("Login dev", code == 200 and has_token, f"{code} id={str(vet_id)[:8] if vet_id else '?'}…")
-    token = login.get("access_token")
+        check(
+            "Login dev",
+            code == 200 and has_token,
+            f"{code} id={str(vet_id)[:8] if vet_id else '?'}… detail={str(detail)[:60]}",
+        )
+        token = login.get("access_token") if has_token else None
 
     if token and vet_id:
         auth = {
