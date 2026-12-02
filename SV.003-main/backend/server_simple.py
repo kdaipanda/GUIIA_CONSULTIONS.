@@ -376,11 +376,11 @@ def _anthropic_output_config() -> Dict[str, Any]:
     """effort para Claude 5.x (output_config). Vacío = no enviar."""
     effort = (os.getenv("ANTHROPIC_EFFORT") or "").strip().lower()
     if not effort:
-        # Default razonable para síntesis clínica en Sonnet 5.5
+        # medium: buen equilibrio calidad/latencia (high a veces >60s y el proxy corta).
         if "sonnet-5" in (ANTHROPIC_MODEL or "").lower() or "opus-5" in (
             ANTHROPIC_MODEL or ""
         ).lower():
-            effort = "high"
+            effort = "medium"
         else:
             return {}
     if effort not in ("low", "medium", "high", "max"):

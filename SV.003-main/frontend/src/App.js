@@ -3341,18 +3341,28 @@ const NewConsultation = ({
       errorDetail.includes("TRIAL_EXHAUSTED"));
 
   const createStageOneConsultation = async () => {
-    const response = await fetch(`${BACKEND_URL}/api/consultations`, {
-      method: "POST",
-      headers: getAuthHeaders(veterinarian.id),
-      body: JSON.stringify({
-        veterinarian_id: veterinarian.id,
-        category: selectedCategory,
-        consultation_data: buildConsultationDataFromForm(formData),
-        patient_id: clinicalContext?.patientId || null,
-        client_id: clinicalContext?.clientId || null,
-        appointment_id: clinicalContext?.appointmentId || null,
-      }),
-    });
+    const apiBase = getBackendUrl();
+    let response;
+    try {
+      response = await fetchWithTimeout(
+        `${apiBase}/api/consultations`,
+        {
+          method: "POST",
+          headers: getAuthHeaders(veterinarian.id),
+          body: JSON.stringify({
+            veterinarian_id: veterinarian.id,
+            category: selectedCategory,
+            consultation_data: buildConsultationDataFromForm(formData),
+            patient_id: clinicalContext?.patientId || null,
+            client_id: clinicalContext?.clientId || null,
+            appointment_id: clinicalContext?.appointmentId || null,
+          }),
+        },
+        { timeoutMs: 45000, retries: 2 },
+      );
+    } catch (err) {
+      throw new Error(friendlyFetchError(err, apiBase));
+    }
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
@@ -3528,9 +3538,13 @@ const NewConsultation = ({
     };
 
     try {
-      const response = await fetch(`${BACKEND_URL}/api/animal-categories`, {
-        headers: getAuthHeaders(veterinarian?.id),
-      });
+      const response = await fetchWithTimeout(
+        `${getBackendUrl()}/api/animal-categories`,
+        {
+          headers: getAuthHeaders(veterinarian?.id),
+        },
+        { timeoutMs: 30000, retries: 2 },
+      );
       if (response.ok) {
         const data = await response.json();
         const normalized = {};
@@ -3607,17 +3621,24 @@ const NewConsultation = ({
     setLoading(true);
     try {
       if (consultationId) {
-        const resp = await fetch(
-          `${BACKEND_URL}/api/consultations/${consultationId}/payload`,
-          {
-            method: "PUT",
-            headers: getAuthHeaders(veterinarian.id),
-            body: JSON.stringify({
-              category: selectedCategory,
-              form_data: sanitizeConsultationFormData(formData),
-            }),
-          },
-        );
+        const apiBase = getBackendUrl();
+        let resp;
+        try {
+          resp = await fetchWithTimeout(
+            `${apiBase}/api/consultations/${consultationId}/payload`,
+            {
+              method: "PUT",
+              headers: getAuthHeaders(veterinarian.id),
+              body: JSON.stringify({
+                category: selectedCategory,
+                form_data: sanitizeConsultationFormData(formData),
+              }),
+            },
+            { timeoutMs: 45000, retries: 2 },
+          );
+        } catch (err) {
+          throw new Error(friendlyFetchError(err, apiBase));
+        }
         if (!resp.ok) {
           const { data: errorData, text } = await safeReadJson(resp);
           throw new Error(
@@ -3689,11 +3710,21 @@ const NewConsultation = ({
         notas_adicionales: formData.notas_adicionales || null,
       };
       // Actualizar vía backend (evita errores "Failed to fetch" por Supabase directo)
-      const resp = await fetch(`${BACKEND_URL}/api/consultations/${activeConsultationId}/payload`, {
-        method: "PUT",
-        headers: getAuthHeaders(veterinarian.id),
-        body: JSON.stringify(payloadUpdates),
-      });
+      const apiBase = getBackendUrl();
+      let resp;
+      try {
+        resp = await fetchWithTimeout(
+          `${apiBase}/api/consultations/${activeConsultationId}/payload`,
+          {
+            method: "PUT",
+            headers: getAuthHeaders(veterinarian.id),
+            body: JSON.stringify(payloadUpdates),
+          },
+          { timeoutMs: 45000, retries: 2 },
+        );
+      } catch (err) {
+        throw new Error(friendlyFetchError(err, apiBase));
+      }
       if (!resp.ok) {
         const { data: errorData, text } = await safeReadJson(resp);
         throw new Error(
@@ -3787,14 +3818,24 @@ const NewConsultation = ({
     };
     trackProductEvent("consultation_analysis_requested", analysisEventProps);
 
+    const apiBase = getBackendUrl();
     try {
-      const response = await fetch(
-        `${BACKEND_URL}/api/consultations/${consultationId}/analyze`,
-        {
-          method: "POST",
-          headers: getAuthHeaders(veterinarian?.id),
-        }
-      );
+      let response;
+      try {
+        // Claude 5.5 puede tardar 30–90s; timeout largo + 1 reintento en 502/503/504.
+        response = await fetchWithTimeout(
+          `${apiBase}/api/consultations/${consultationId}/analyze`,
+          {
+            method: "POST",
+            headers: getAuthHeaders(veterinarian?.id),
+          },
+          { timeoutMs: 180000, retries: 1, retryStatuses: [502, 503, 504] },
+        );
+      } catch (err) {
+        const wrapped = new Error(friendlyFetchError(err, apiBase));
+        wrapped.status = err?.status;
+        throw wrapped;
+      }
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -4374,12 +4415,4 @@ const NewConsultation = ({
                   </div>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-};
-
-export default App;
+            <
