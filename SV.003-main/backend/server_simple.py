@@ -373,7 +373,7 @@ def _model_rejects_sampling(model: str) -> bool:
 
 
 def _anthropic_output_config() -> Dict[str, Any]:
-    """effort para Claude 5.x (output_config). Vacío = no enviar."""
+    """effort para Claude 5.x dentro del body Anthropic. Vacío = no enviar."""
     effort = (os.getenv("ANTHROPIC_EFFORT") or "").strip().lower()
     if not effort:
         # medium: buen equilibrio calidad/latencia (high a veces >60s y el proxy corta).
@@ -385,10 +385,27 @@ def _anthropic_output_config() -> Dict[str, Any]:
             return {}
     if effort not in ("low", "medium", "high", "max"):
         return {}
-    return {"output_config": {"effort": effort}}
+    # Algunas versiones de anthropic-python no aceptan `output_config` como kwarg;
+    # extra_body lo agrega al JSON enviado a la API sin depender de esa firma.
+    return {"extra_body": {"output_config": {"effort": effort}}}
 
 
 _SAMPLING_PARAM_KEYS = ("temperature", "top_p", "top_k", "extra_body", "output_config")
+
+
+def _anthropic_request_params() -> Dict[str, Any]:
+    """Combina sampling y output_config sin pisar extra_body."""
+    params = _anthropic_sampling_params()
+    output_params = _anthropic_output_config()
+    if params.get("extra_body") and output_params.get("extra_body"):
+        return {
+            **params,
+            "extra_body": {
+                **params["extra_body"],
+                **output_params["extra_body"],
+            },
+        }
+    return {**params, **output_params}
 
 
 def _anthropic_create_accepts_temperature() -> bool:
@@ -434,7 +451,18 @@ def _anthropic_sampling_params(*, temperature: Optional[float] = None) -> Dict[s
 
 def _sampling_rejected(exc: BaseException) -> bool:
     err = str(exc).lower()
-    return any(key in err for key in ("temperature", "top_p", "top_k", "extra inputs"))
+    return any(
+        key in err
+        for key in (
+            "temperature",
+            "top_p",
+            "top_k",
+            "output_config",
+            "effort",
+            "extra_body",
+            "extra inputs",
+        )
+    )
 
 
 def _create_with_sampling_fallback(create_fn, create_kwargs: Dict[str, Any]):
@@ -611,8 +639,7 @@ async def send_llm_message(
         create_kwargs: Dict[str, Any] = {
             "model": ANTHROPIC_MODEL,
             "max_tokens": ANTHROPIC_MAX_TOKENS,
-            **_anthropic_sampling_params(),
-            **_anthropic_output_config(),
+            **_anthropic_request_params(),
             "system": system_param,
             "messages": messages_payload,
         }
