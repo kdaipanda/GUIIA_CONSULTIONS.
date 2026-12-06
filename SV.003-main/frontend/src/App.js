@@ -3822,14 +3822,14 @@ const NewConsultation = ({
     try {
       let response;
       try {
-        // Claude 5.5 puede tardar 30–90s; timeout largo + 1 reintento en 502/503/504.
+        // Claude 5.5 puede tardar 30–90s; no reintentar este POST no idempotente.
         response = await fetchWithTimeout(
           `${apiBase}/api/consultations/${consultationId}/analyze`,
           {
             method: "POST",
             headers: getAuthHeaders(veterinarian?.id),
           },
-          { timeoutMs: 180000, retries: 1, retryStatuses: [502, 503, 504] },
+          { timeoutMs: 180000 },
         );
       } catch (err) {
         const wrapped = new Error(friendlyFetchError(err, apiBase));
