@@ -3051,6 +3051,18 @@ async def analyze_consultation(
 
     _account_access.require_veterinarian_account(profile)
 
+    existing_analysis = consultation.get("analysis") or consultation.get("ai_analysis")
+    if (
+        (consultation.get("status") or "").lower() == "completed"
+        and existing_analysis
+    ):
+        return {
+            "analysis": existing_analysis,
+            "trial_survey_due": trial_survey.trial_survey_pending(
+                _with_team_membership(profile)
+            ),
+        }
+
     billing_profile = _with_team_membership(profile)
     user_email = profile.get("email", "")
     has_unlimited = has_unlimited_consultations(user_email) if user_email else False
