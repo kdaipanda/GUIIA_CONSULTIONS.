@@ -1048,6 +1048,61 @@ class ConsultationPayloadUpdate(BaseModel):
     ambiente_manejo: Optional[str] = None
     notas_adicionales: Optional[str] = None
 
+
+def _merge_consultation_payload_update(
+    current_payload: Dict[str, Any],
+    payload: ConsultationPayloadUpdate,
+) -> Dict[str, Any]:
+    """Actualiza campos editables sin borrar metadatos ligados al expediente."""
+    updated_payload = dict(current_payload or {})
+    updated_payload.update(
+        {
+            "category": (
+                payload.category
+                if payload.category is not None
+                else current_payload.get("category")
+            ),
+            "form_data": (
+                payload.form_data
+                if payload.form_data is not None
+                else current_payload.get("form_data")
+            )
+            or {},
+            "detalle_paciente": (
+                payload.detalle_paciente
+                if payload.detalle_paciente is not None
+                else current_payload.get("detalle_paciente")
+            ),
+            "parametros_vitales": (
+                payload.parametros_vitales
+                if payload.parametros_vitales is not None
+                else current_payload.get("parametros_vitales")
+            ),
+            "imagenes_videos": (
+                payload.imagenes_videos
+                if payload.imagenes_videos is not None
+                else current_payload.get("imagenes_videos")
+            ),
+            "laboratorio_estudios": (
+                payload.laboratorio_estudios
+                if payload.laboratorio_estudios is not None
+                else current_payload.get("laboratorio_estudios")
+            ),
+            "ambiente_manejo": (
+                payload.ambiente_manejo
+                if payload.ambiente_manejo is not None
+                else current_payload.get("ambiente_manejo")
+            ),
+            "notas_adicionales": (
+                payload.notas_adicionales
+                if payload.notas_adicionales is not None
+                else current_payload.get("notas_adicionales")
+            ),
+        }
+    )
+    return updated_payload
+
+
 class ObservationUpdate(BaseModel):
     detalle_paciente: str
 
@@ -2892,53 +2947,7 @@ async def update_consultation_payload(
     consultation = _require_consultation_owned(consultation_id, vet_id)
 
     current_payload = consultation.get("payload") or {}
-    form_data = payload.form_data if payload.form_data is not None else current_payload.get("form_data")
-    category = payload.category if payload.category is not None else current_payload.get("category")
-    detalle = (
-        payload.detalle_paciente
-        if payload.detalle_paciente is not None
-        else current_payload.get("detalle_paciente")
-    )
-    
-    # Campos adicionales del paso 2 (observaciones clínicas)
-    parametros_vitales = (
-        payload.parametros_vitales
-        if payload.parametros_vitales is not None
-        else current_payload.get("parametros_vitales")
-    )
-    imagenes_videos = (
-        payload.imagenes_videos
-        if payload.imagenes_videos is not None
-        else current_payload.get("imagenes_videos")
-    )
-    laboratorio_estudios = (
-        payload.laboratorio_estudios
-        if payload.laboratorio_estudios is not None
-        else current_payload.get("laboratorio_estudios")
-    )
-    ambiente_manejo = (
-        payload.ambiente_manejo
-        if payload.ambiente_manejo is not None
-        else current_payload.get("ambiente_manejo")
-    )
-    notas_adicionales = (
-        payload.notas_adicionales
-        if payload.notas_adicionales is not None
-        else current_payload.get("notas_adicionales")
-    )
-
-    updated_payload = {
-        "category": category,
-        "form_data": form_data or {},
-        "detalle_paciente": detalle,
-        "parametros_vitales": parametros_vitales,
-        "imagenes_videos": imagenes_videos,
-        "laboratorio_estudios": laboratorio_estudios,
-        "ambiente_manejo": ambiente_manejo,
-        "notas_adicionales": notas_adicionales,
-    }
-    if current_payload.get("credit") is not None:
-        updated_payload["credit"] = current_payload.get("credit")
+    updated_payload = _merge_consultation_payload_update(current_payload, payload)
 
     err_upd = update_consultation(
         consultation_id,
