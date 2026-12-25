@@ -17,6 +17,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 import auth_security
+from anthropic_config import configured_anthropic_model
 
 voice_guide_router = APIRouter(prefix="/api/voice-guide", tags=["voice-guide"])
 
@@ -410,6 +411,10 @@ def extract_value_rule_based(field: Dict[str, Any], transcript: str) -> Dict[str
     return {"value": None, "skipped": False, "confidence": 0.0, "source": "rule", "error": "empty"}
 
 
+def voice_anthropic_model() -> str:
+    return configured_anthropic_model()
+
+
 async def extract_value_with_llm(field: Dict[str, Any], transcript: str, language: str) -> Dict[str, Any]:
     """Fallback con Anthropic cuando las reglas no alcanzan."""
     api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
@@ -421,7 +426,7 @@ async def extract_value_with_llm(field: Dict[str, Any], transcript: str, languag
     except ImportError:
         return {"value": None, "skipped": False, "confidence": 0.0, "source": "llm", "error": "no_sdk"}
 
-    model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
+    model = voice_anthropic_model()
     values = field.get("values") or []
     schema_hint = {
         "field_id": field["id"],

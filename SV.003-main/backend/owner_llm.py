@@ -9,6 +9,8 @@ import asyncio
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
+from anthropic_config import configured_anthropic_model
+
 try:
     from anthropic import Anthropic  # type: ignore
 except Exception:  # noqa: BLE001
@@ -78,13 +80,17 @@ def _get_owner_client() -> Any:
     return _owner_client
 
 
+def owner_anthropic_model() -> str:
+    return configured_anthropic_model()
+
+
 async def send_owner_llm_message(user_text: str) -> str:
     """
     Genera orientación clínica informativa para dueño.
     System prompt: SOLO instrucciones_dueno_mascota.txt (nunca el prompt MVZ).
     """
     system_prompt = load_owner_system_instructions()
-    model = (os.getenv("ANTHROPIC_MODEL") or "claude-sonnet-5-5").strip()
+    model = owner_anthropic_model()
     max_tokens = int(os.getenv("ANTHROPIC_MAX_TOKENS") or "4096")
     client = _get_owner_client()
 
