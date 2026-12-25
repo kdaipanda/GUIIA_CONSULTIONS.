@@ -36,6 +36,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 import auth_security
+from anthropic_config import (
+    ANTHROPIC_MODEL_DEFAULT,
+    DEPRECATED_ANTHROPIC_MODELS,
+    resolve_anthropic_model,
+)
 import cedula_verification
 import email_notifications
 import meta_capi
@@ -281,28 +286,10 @@ STRIPE_API_KEY = os.getenv("STRIPE_API_KEY", "").strip()
 STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
-ANTHROPIC_MODEL_DEFAULT = "claude-sonnet-5-5"
-# Modelos retirados / previos; se remapean al default actual.
-DEPRECATED_ANTHROPIC_MODELS = {
-    "claude-sonnet-4-6": ANTHROPIC_MODEL_DEFAULT,
-    "claude-sonnet-4-5": ANTHROPIC_MODEL_DEFAULT,
-    "claude-sonnet-4-5-20250929": ANTHROPIC_MODEL_DEFAULT,
-    "claude-sonnet-4-20250514": ANTHROPIC_MODEL_DEFAULT,
-    "claude-3-5-sonnet-20241022": ANTHROPIC_MODEL_DEFAULT,
-    "claude-3-5-sonnet-latest": ANTHROPIC_MODEL_DEFAULT,
-}
-
-
-def _resolve_anthropic_model(raw: Optional[str]) -> str:
-    model = (raw or "").strip() or ANTHROPIC_MODEL_DEFAULT
-    mapped = DEPRECATED_ANTHROPIC_MODELS.get(model)
-    if mapped:
-        print(f"[WARN] ANTHROPIC_MODEL '{model}' está obsoleto; usando '{mapped}'.")
-        return mapped
-    return model
-
-
-ANTHROPIC_MODEL = _resolve_anthropic_model(os.getenv("ANTHROPIC_MODEL"))
+_raw_anthropic_model = os.getenv("ANTHROPIC_MODEL")
+ANTHROPIC_MODEL = resolve_anthropic_model(_raw_anthropic_model)
+if (_raw_anthropic_model or "").strip() in DEPRECATED_ANTHROPIC_MODELS:
+    print(f"[WARN] ANTHROPIC_MODEL '{_raw_anthropic_model}' está obsoleto; usando '{ANTHROPIC_MODEL}'.")
 def _get_int_env(key: str, default: int) -> int:
     raw = os.getenv(key, "").strip()
     if raw:
