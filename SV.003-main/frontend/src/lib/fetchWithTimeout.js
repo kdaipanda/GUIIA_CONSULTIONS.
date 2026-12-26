@@ -7,17 +7,28 @@ function tErr(key) {
   return i18n.t(`errors.${key}`, { ns: "common" });
 }
 
+function requestMethod(options = {}) {
+  return String(options.method || "GET").toUpperCase();
+}
+
+function canSafelyRetry(options = {}, retryUnsafeMethods = false) {
+  if (retryUnsafeMethods) return true;
+  return ["GET", "HEAD", "OPTIONS"].includes(requestMethod(options));
+}
+
 export async function fetchWithTimeout(url, options = {}, config = {}) {
   const {
     timeoutMs = 30000,
     retries = 0,
     retryStatuses = [502, 503, 504],
     retryDelayMs = 1200,
+    retryUnsafeMethods = false,
   } = config;
 
   let lastError = null;
+  const effectiveRetries = canSafelyRetry(options, retryUnsafeMethods) ? retries : 0;
 
-  for (let attempt = 0; attempt <= retries; attempt += 1) {
+  for (let attempt = 0; attempt <= effectiveRetries; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -28,7 +39,7 @@ export async function fetchWithTimeout(url, options = {}, config = {}) {
       });
 
       if (
-        attempt < retries &&
+        attempt < effectiveRetries &&
         retryStatuses.includes(response.status)
       ) {
         await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
@@ -42,7 +53,7 @@ export async function fetchWithTimeout(url, options = {}, config = {}) {
       if (aborted) {
         throw new Error(tErr("requestTimeout"));
       }
-      if (attempt < retries) {
+      if (attempt < effectiveRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
         continue;
       }
@@ -64,11 +75,13 @@ export async function fetchJsonWithRetry(url, options = {}, config = {}) {
     timeoutMs = 45000,
     retries = 2,
     retryDelayMs = 1500,
+    retryUnsafeMethods = false,
   } = config;
 
   let lastError = null;
+  const effectiveRetries = canSafelyRetry(options, retryUnsafeMethods) ? retries : 0;
 
-  for (let attempt = 0; attempt <= retries; attempt += 1) {
+  for (let attempt = 0; attempt <= effectiveRetries; attempt += 1) {
     if (attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     }
@@ -76,8 +89,9 @@ export async function fetchJsonWithRetry(url, options = {}, config = {}) {
     try {
       const response = await fetchWithTimeout(url, options, {
         timeoutMs,
-        retries: 2,
+        retries: effectiveRetries > 0 ? 2 : 0,
         retryDelayMs,
+        retryUnsafeMethods,
       });
       const text = await response.text();
 
@@ -94,7 +108,7 @@ export async function fetchJsonWithRetry(url, options = {}, config = {}) {
           formatApiErrorDetail(detail, friendlyFetchError(response.status, url)) ||
             i18n.t("errors.serverStatus", { ns: "common", status: response.status }),
         );
-        if (attempt < retries && [502, 503, 504].includes(response.status)) {
+        if (attempt < effectiveRetries && [502, 503, 504].includes(response.status)) {
           continue;
         }
         throw lastError;
@@ -102,7 +116,7 @@ export async function fetchJsonWithRetry(url, options = {}, config = {}) {
 
       if (!text.trim()) {
         lastError = new Error(tErr("emptyResponse"));
-        if (attempt < retries) continue;
+        if (attempt < effectiveRetries) continue;
         throw lastError;
       }
 
@@ -110,12 +124,12 @@ export async function fetchJsonWithRetry(url, options = {}, config = {}) {
         return JSON.parse(text);
       } catch {
         lastError = new Error(tErr("invalidResponseRetry"));
-        if (attempt < retries) continue;
+        if (attempt < effectiveRetries) continue;
         throw lastError;
       }
     } catch (err) {
       lastError = err;
-      if (attempt < retries) continue;
+      if (attempt < effectiveRetries) continue;
       throw err;
     }
   }
