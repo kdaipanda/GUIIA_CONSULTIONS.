@@ -60,6 +60,9 @@ export function getBillingPlan(veterinarian) {
   const membershipType = veterinarian.membership_type?.toLowerCase();
   const remaining = veterinarian.consultations_remaining ?? 0;
   if (membershipType) return membershipType;
+  // Perfil incompleto/stub: la UI no debe bloquear el trial antes de hidratar
+  // /api/auth/profile; el backend valida el cupo real en las rutas críticas.
+  if (veterinarian.consultations_remaining == null) return "trial";
   if (remaining > 0) return "trial";
   return "basic";
 }
